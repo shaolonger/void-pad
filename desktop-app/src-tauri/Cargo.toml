@@ -1,0 +1,52 @@
+[package]
+name = "voidpad-desktop"
+version = "0.1.0"
+description = "VoidPad Desktop - Secure offline-first notebook"
+authors = ["VoidPad Contributors"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/shaolonger/void-pad"
+edition = "2021"
+rust-version = "1.75.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "voidpad_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.0.0", features = [] }
+
+[dependencies]
+# VoidPad Core (local dependency)
+voidpad_core = { path = "../../" }
+
+# Tauri framework
+tauri = { version = "2.0.0", features = [] }
+tauri-plugin-log = "2.0.0-rc"
+tauri-plugin-fs = "2.0.0-rc"
+tauri-plugin-dialog = "2.0.0-rc"
+
+# Async runtime
+tokio = { version = "1.35", features = ["rt-multi-thread", "macros", "sync"] }
+
+# Serialization
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+
+# Logging
+log = "0.4"
+env_logger = "0.11"
+
+# Error handling
+anyhow = "1.0"
+
+[dev-dependencies]
+tempfile = "3.8"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "z"
+strip = true
