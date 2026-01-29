@@ -1,0 +1,36 @@
+# .gitignore for mobile_app/rust (Rust + Android NDK)
+
+# Rust/Cargo
+/target/
+**/target/
+**/*.rs.bk
+.rustc_info.json
+
+# Rust incremental and fingerprint data
+**/incremental/
+**/.fingerprint/
+
+# Build artifacts and compiled libraries
+*.rlib
+*.so
+*.a
+*.dylib
+*.dll
+
+# Android / NDK
+android/app/build/
+android/.externalNativeBuild/
+android/local.properties
+
+# Generated bindings (e.g. flutter_rust_bridge)
+ffi_bindings.rs
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.iml
+
+# Logs
+*.log

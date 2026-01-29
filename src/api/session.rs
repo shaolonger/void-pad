@@ -9,9 +9,13 @@ use super::security::{FailedAttemptTracker, AutoLock, AutoLockConfig};
 use crate::crypto::keys::MasterKey;
 use crate::crypto::kdf::{derive_master_key as derive_key, Argon2Params};
 use crate::storage::vault::Vault;
+use crate::storage::entry::EntryManager;
+use crate::storage::catalog::{Catalog, EntryType};
+use crate::storage::EntryOperations;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
+use uuid::Uuid;
 
 /// Helper function to derive master key from password and salt
 fn derive_master_key_from_password(password: &[u8], salt: &[u8]) -> crate::Result<MasterKey> {
@@ -73,6 +77,7 @@ struct SessionStateInner {
     master_key: Option<MasterKey>,
     vault_path: Option<PathBuf>,
     last_activity: Instant,
+    entry_manager: Option<EntryManager>,
 }
 
 impl Session {
@@ -104,6 +109,7 @@ impl Session {
                 master_key: None,
                 vault_path: None,
                 last_activity: Instant::now(),
+                entry_manager: None,
             })),
             config,
             failed_attempts: FailedAttemptTracker::new(),
@@ -156,8 +162,14 @@ impl Session {
         let master_key = derive_master_key_from_password(password.as_bytes(), salt)
             .map_err(ApiError::from)?;
 
+        // Initialize entry manager with empty catalog
+        let catalog = Catalog::new();
+        let content_key = *master_key.expose_secret();
+        let entry_manager = EntryManager::new(catalog, content_key);
+        
         inner.vault = Some(vault);
         inner.master_key = Some(master_key);
+        inner.entry_manager = Some(entry_manager);
         inner.vault_path = Some(PathBuf::from(path));
         inner.state = SessionState::Unlocked;
         inner.last_activity = Instant::now();
@@ -219,7 +231,13 @@ impl Session {
         // TODO: Add actual password verification once catalog decryption is implemented
         // For now, we'll store the key and verify on first use
 
+        // Initialize entry manager with empty catalog (TODO: load from vault file)
+        let catalog = Catalog::new();
+        let content_key = *master_key.expose_secret();
+        let entry_manager = EntryManager::new(catalog, content_key);
+        
         inner.master_key = Some(master_key);
+        inner.entry_manager = Some(entry_manager);
         inner.state = SessionState::Unlocked;
         inner.last_activity = Instant::now();
         
@@ -243,8 +261,9 @@ impl Session {
             return Err(ApiError::VaultLocked);
         }
 
-        // Clear master key (zeroize will happen on drop)
+        // Clear master key and entry manager (zeroize will happen on drop)
         inner.master_key = None;
+        inner.entry_manager = None;
         inner.state = SessionState::Locked;
         inner.last_activity = Instant::now();
 
@@ -270,6 +289,7 @@ impl Session {
         // Clear everything
         inner.vault = None;
         inner.master_key = None;
+        inner.entry_manager = None;
         inner.vault_path = None;
         inner.state = SessionState::Idle;
         inner.last_activity = Instant::now();
@@ -286,6 +306,102 @@ impl Session {
     /// Get vault path (if loaded)
     pub fn vault_path(&self) -> Option<PathBuf> {
         self.state.read().unwrap().vault_path.clone()
+    }
+    
+    /// Get entry count
+    pub fn entry_count(&self) -> ApiResult<usize> {
+        let inner = self.state.read().unwrap();
+        
+        if inner.state != SessionState::Unlocked {
+            return Err(ApiError::VaultLocked);
+        }
+        
+        let manager = inner.entry_manager.as_ref()
+            .ok_or(ApiError::InternalError)?;
+        
+        Ok(manager.list_entries().len())
+    }
+    
+    /// List all entries
+    pub fn list_entries(&self) -> ApiResult<Vec<(Uuid, String, EntryType, i64, i64)>> {
+        let inner = self.state.read().unwrap();
+        
+        if inner.state != SessionState::Unlocked {
+            return Err(ApiError::VaultLocked);
+        }
+        
+        let manager = inner.entry_manager.as_ref()
+            .ok_or(ApiError::InternalError)?;
+        
+        let entries = manager.list_entries()
+            .iter()
+            .map(|e| (e.id, e.name.clone(), e.entry_type, e.created_at, e.modified_at))
+            .collect();
+        
+        Ok(entries)
+    }
+    
+    /// Create a new entry (simplified for text entries)
+    pub fn create_entry(&self, title: String, content: String) -> ApiResult<Uuid> {
+        let mut inner = self.state.write().unwrap();
+        
+        if inner.state != SessionState::Unlocked {
+            return Err(ApiError::VaultLocked);
+        }
+        
+        let manager = inner.entry_manager.as_mut()
+            .ok_or(ApiError::InternalError)?;
+        
+        // Use TextNote entry type for mobile app
+        let entry_id = manager.create_entry(title, EntryType::TextNote, content.as_bytes())
+            .map_err(ApiError::from)?;
+        
+        Ok(entry_id)
+    }
+    
+    /// Read entry content
+    pub fn read_entry(&self, id: &Uuid) -> ApiResult<Vec<u8>> {
+        let inner = self.state.read().unwrap();
+        
+        if inner.state != SessionState::Unlocked {
+            return Err(ApiError::VaultLocked);
+        }
+        
+        let manager = inner.entry_manager.as_ref()
+            .ok_or(ApiError::InternalError)?;
+        
+        manager.read_entry(id)
+            .map_err(ApiError::from)
+    }
+    
+    /// Update entry content
+    pub fn update_entry(&self, id: &Uuid, content: &[u8]) -> ApiResult<()> {
+        let mut inner = self.state.write().unwrap();
+        
+        if inner.state != SessionState::Unlocked {
+            return Err(ApiError::VaultLocked);
+        }
+        
+        let manager = inner.entry_manager.as_mut()
+            .ok_or(ApiError::InternalError)?;
+        
+        manager.update_entry(id, content)
+            .map_err(ApiError::from)
+    }
+    
+    /// Delete an entry
+    pub fn delete_entry(&self, id: &Uuid) -> ApiResult<()> {
+        let mut inner = self.state.write().unwrap();
+        
+        if inner.state != SessionState::Unlocked {
+            return Err(ApiError::VaultLocked);
+        }
+        
+        let manager = inner.entry_manager.as_mut()
+            .ok_or(ApiError::InternalError)?;
+        
+        manager.delete_entry(id)
+            .map_err(ApiError::from)
     }
 }
 

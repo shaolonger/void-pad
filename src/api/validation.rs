@@ -44,7 +44,7 @@ pub fn validate_password(password: &str) -> ApiResult<()> {
 /// # Rules
 /// - Must not be empty
 /// - Must not exceed MAX_PATH_LENGTH
-/// - Must have .vault extension
+/// - Must have .vault or .vpad extension
 pub fn validate_vault_path(path: &str) -> ApiResult<()> {
     if path.is_empty() {
         return Err(ApiError::InvalidInput("Path cannot be empty".to_string()));
@@ -57,9 +57,9 @@ pub fn validate_vault_path(path: &str) -> ApiResult<()> {
         )));
     }
 
-    if !path.ends_with(".vault") {
+    if !path.ends_with(".vault") && !path.ends_with(".vpad") {
         return Err(ApiError::InvalidInput(
-            "Vault file must have .vault extension".to_string(),
+            "Vault file must have .vault or .vpad extension".to_string(),
         ));
     }
 

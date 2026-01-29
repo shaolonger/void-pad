@@ -1,3 +1,38 @@
+# .gitignore for desktop-app (Svelte + Vite + Tauri)
+
+# Node
 node_modules/
+.npm/
+.pnpm-store/
+.pnp/
+
+# Vite / Svelte build outputs
 dist/
 build/
+public/build/
+.svelte-kit/
+.vite/
+
+# Environment
+.env
+.env.*.local
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+*.log
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Rust / Tauri
+src-tauri/target/
+target/
+
+# Misc
+.cache/
+coverage/

@@ -96,9 +96,9 @@ impl EntryType {
             Self::TextNote | Self::Code | Self::Bookmark => 10 * 1024 * 1024, // 10 MB
             Self::RichText | Self::Contact | Self::Task | Self::Event => 5 * 1024 * 1024, // 5 MB
             Self::Image | Self::Audio | Self::VoiceMemo => 50 * 1024 * 1024, // 50 MB
-            Self::Video => 4 * 1024 * 1024 * 1024, // 4 GB
+            Self::Video => (4 * 1024 * 1024 * 1024_u64) as usize, // 4 GB
             Self::Pdf | Self::Scan => 100 * 1024 * 1024, // 100 MB
-            Self::Generic => 4 * 1024 * 1024 * 1024, // 4 GB
+            Self::Generic => (4 * 1024 * 1024 * 1024_u64) as usize, // 4 GB
             Self::Folder => 0, // No content
             Self::Credential => 1024 * 1024, // 1 MB
         }
